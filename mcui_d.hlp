@@ -1,0 +1,262 @@
+.-
+help for ^mcui_d^
+.-
+
+Monte Carlo Uncertainty Intervals for Population-Based Event Measures
+---------------------------------------------------------------------
+
+    ^mcui_d^ population events
+        [, ^draws(^#^)^ ^cv(^#^)^ ^dist(^normal^|^lognormal^|^gamma^)^ 
+           ^eventdist(^poisson^|^binomial^|^nb^)^ ^nbalpha(^#^)^ 
+           ^seed(^#^)^ ^per(^#^)^ ^level(^#^)^]
+
+Description
+-----------
+
+^mcui_d^ calculates a point estimate and a model-based Monte Carlo
+percentile uncertainty interval (UI) for a population-based event measure.
+The point estimate is events divided by population. The ^events^ argument
+can represent incident cases, deaths, or another count of events.
+
+The denominator is a population count, not person-time. Accordingly, this
+command is intended for population-based proportions/risks or event counts
+per population over a defined period. It does not calculate incidence rates
+or mortality rates based on person-years. For cumulative incidence/risk,
+the denominator should represent the population at risk at the beginning of
+the period. The numerator and denominator must refer to the same target
+population and observation period.
+
+The event-count distribution can be selected as Poisson, binomial, or
+negative binomial (NB2). Population uncertainty can optionally be represented
+using a normal, lognormal, or gamma distribution. When population uncertainty
+is included, the expected number of events changes in proportion to each
+simulated population draw; event counts are therefore generated conditional
+on the simulated population.
+
+The command reports the point estimate, the mean of the simulated measures,
+and the lower and upper limits of the central percentile UI. Results are
+expressed per the scale specified by ^per()^ (100,000 by default).
+
+Syntax
+------
+
+    ^mcui_d^ population events
+        [, ^draws(^#^)^ ^cv(^#^)^ ^dist(^normal^|^lognormal^|^gamma^)^ 
+           ^eventdist(^poisson^|^binomial^|^nb^)^ ^nbalpha(^#^)^ 
+           ^seed(^#^)^ ^per(^#^)^ ^level(^#^)^]
+
+^population^ is the population denominator and must be a numeric value
+greater than zero. It may be noninteger for Poisson and NB models. The
+binomial model requires an integer population count.
+
+^events^ is the observed event count and must be a nonnegative integer.
+For the binomial model, ^events^ cannot exceed ^population^.
+
+Options
+-------
+
+^draws(^#^)^ specifies the number of Monte Carlo draws. The default is
+        10,000. At least 100 draws are required.
+
+^cv(^#^)^ specifies the coefficient of variation used to represent
+        uncertainty in the population size. The default is 0. When ^cv(0)^ is
+        used, the population is fixed. A positive value specifies the CV of
+        the population distribution before any rounding required by the
+        binomial model.
+
+^dist(^normal^|^lognormal^|^gamma^)^ specifies the distribution used to
+        simulate the population when ^cv()^ is greater than zero. The default
+        is ^lognormal^.
+
+        ^lognormal^ is parameterized so that its arithmetic mean equals the
+        supplied population and its CV equals ^cv()^.
+
+        ^gamma^ is parameterized so that its mean equals the supplied
+        population and its CV equals ^cv()^. Because of Stata's random-number
+        function parameter limits, a positive ^cv()^ must be between 1e-4 and
+        100 for this option.
+
+        ^normal^ uses a normal distribution with mean equal to the supplied
+        population and standard deviation equal to population multiplied by
+        ^cv()^. Nonpositive or missing values are resampled. If invalid values
+        remain after 100 resampling iterations, the command exits with an
+        error. This produces a positive-truncated normal distribution.
+
+^eventdist(^poisson^|^binomial^|^nb^)^ specifies the event-count model. The
+        default is ^poisson^.
+
+        ^poisson^ uses a Poisson distribution. For draw i, the event-count
+        mean is mu_i = (events/population) * population_i. Thus, when the
+        population is fixed, the mean equals the observed event count; when
+        population is uncertain, the expected count scales with the simulated
+        population.
+
+        ^binomial^ uses X_i ~ Binomial(N_i,p), where p = events/population
+        and N_i is the simulated population rounded to the nearest integer.
+        The observed population and events must be integer counts, and
+        events cannot exceed population. This model is appropriate when the
+        outcome is binary at the person level and each person can contribute
+        at most one event during the observation period. It is not suitable
+        for recurrent events. For numerical reasons, extremely small p or
+        (1-p) values (at or below 1e-8) are simulated using their Poisson-limit
+        approximation.
+
+        ^nb^ specifies a negative binomial NB2 model with mean mu_i as defined
+        above and variance mu_i + alpha*mu_i^2. It is generated using a
+        Poisson-Gamma mixture. You must also specify ^nbalpha()^. The alpha
+        parameter is held fixed across draws and must be justified using
+        external information or suitable underlying data. It cannot be
+        estimated from only the two aggregate inputs population and events.
+        The supported range is 1e-8 to 10000.
+
+^nbalpha(^#^)^ specifies the NB2 overdispersion parameter alpha. It is
+        required only with ^eventdist(nb)^ and must be greater than zero.
+        Larger values imply greater overdispersion. The NB2 variance is
+        Var(X) = mu + alpha*mu^2. Do not use an arbitrary alpha merely to
+        widen the interval.
+
+^seed(^#^)^ specifies the random-number seed. The default is 12345. Using the
+        same seed and inputs makes the simulation reproducible.
+
+^per(^#^)^ specifies the multiplier used to express the measure. The default
+        is 100000. For example, ^per(1000)^ reports events per 1,000
+        population. This is not a person-year multiplier.
+
+^level(^#^)^ specifies the central percentile UI level, in percent. The
+        default is 95 and the value must be strictly between zero and 100.
+
+Methods
+-------
+
+Let P denote the supplied population and E the observed event count. The
+plug-in event measure is r = E/P. For each Monte Carlo draw, a population
+value P_i is simulated (or held fixed when ^cv(0)^ is used). Event counts
+are then generated conditional on P_i:
+
+    Poisson:  X_i ~ Poisson(r * P_i)
+
+    Binomial: X_i ~ Binomial(round(P_i), r)
+
+    NB2:      X_i | lambda_i ~ Poisson(lambda_i)
+              lambda_i ~ Gamma(shape=1/alpha, scale=alpha*r*P_i)
+
+The NB2 mixture has conditional mean mu_i = r*P_i and variance
+mu_i + alpha*mu_i^2. The alpha parameter is fixed at the user-supplied value.
+
+For the binomial model, population draws are rounded to the nearest integer
+person (with a minimum of one person). For very rare or nearly universal
+outcomes, the code uses a Poisson-limit approximation because Stata's
+^rbinomial()^ function has numerical bounds on its probability argument.
+
+The simulated measure is X_i/P_i. The lower and upper limits are the empirical
+percentiles at (100-level)/2 and 100-(100-level)/2, respectively. For
+^level(95)^, these are the 2.5th and 97.5th percentiles.
+
+The point estimate E/P is calculated separately. The reported mean of draws
+is the arithmetic mean of the simulated measures and need not equal the point
+estimate.
+
+Interpretation and limitations
+------------------------------
+
+The interval is a model-based Monte Carlo percentile UI using plug-in event
+probability/rate parameters. It is not a full Bayesian posterior interval and
+it does not automatically incorporate uncertainty in every model parameter.
+The NB2 alpha value is treated as known. The command does not estimate alpha
+or diagnose overdispersion from a single aggregate population/event pair.
+
+If ^events^ is zero, the plug-in event measure is zero and the event-count
+distributions used here produce zero events in every draw. Therefore, the
+command does not provide a positive upper confidence limit for zero observed
+events. A separate prior-based or exact upper-limit method is needed for that
+purpose.
+
+Poisson and NB models allow the simulated event count to exceed the
+population because they can represent recurrent events. Use the binomial
+model only when each person can experience at most one event during the
+specified period.
+
+A population denominator is not person-time. Do not interpret the result as
+an incidence rate or mortality rate per person-year. For person-time rates,
+a model using the relevant person-time exposure is required.
+
+Stored results
+--------------
+
+^mcui_d^ stores the following results in ^r()^:
+
+Scalars
+~~~~~~~
+
+    ^r(rate)^          Point estimate (events/population), unscaled.
+    ^r(rate_per)^      Point estimate multiplied by ^per()^.
+    ^r(ui_low)^        Lower percentile UI limit, unscaled.
+    ^r(ui_high)^       Upper percentile UI limit, unscaled.
+    ^r(ui_low_per)^    Lower UI limit multiplied by ^per()^.
+    ^r(ui_high_per)^   Upper UI limit multiplied by ^per()^.
+    ^r(rate_mean)^     Mean of the simulated measures, unscaled.
+    ^r(draws)^         Number of Monte Carlo draws.
+    ^r(cv)^            Population CV supplied in ^cv()^.
+    ^r(level)^         Percentile UI level.
+    ^r(nbalpha)^       NB2 alpha supplied in ^nbalpha()^ (zero otherwise).
+
+Macros
+~~~~~~
+
+    ^r(dist)^          Population distribution.
+    ^r(eventdist)^     Event-count distribution.
+
+Examples
+--------
+
+    * Poisson model (default), fixed population
+    . mcui_d 5000000 120
+    . return list
+
+    * Poisson model with population uncertainty
+    . mcui_d 5000000 120, cv(.10) dist(lognormal)
+
+    * Binomial model for a cumulative risk (one event maximum per person)
+    . mcui_d 5000000 120, eventdist(binomial) cv(.05)
+
+    * NB2 model; alpha must be justified from external or underlying data
+    . mcui_d 5000000 120, eventdist(nb) nbalpha(.15) cv(.10)
+
+    * Report events per 1,000 population and a 90% percentile UI
+    . mcui_d 5000000 120, per(1000) level(90)
+
+    * Access returned results
+    . mcui_d 5000000 120, cv(.10)
+    . display "Point estimate per 100,000: " %9.3f r(rate_per)
+    . display "95% UI: [" %9.3f r(ui_low_per) ", " %9.3f r(ui_high_per) "]"
+
+Remarks
+-------
+
+The three event-count distributions are not interchangeable. Choose the
+model according to the event-generating process and the available data. A
+single aggregate pair (population and events) does not contain enough
+information to test overdispersion or estimate a negative-binomial alpha.
+
+The command preserves and restores the dataset in memory. It requires Stata
+16 or later.
+
+Installation
+------------
+
+Install the package from its distribution repository (after replacing
+USERNAME with the GitHub account or organization hosting the repository):
+
+    . net install mcui_d, from("https://raw.githubusercontent.com/USERNAME/mcui_d/main/") replace
+
+Alternatively, copy ^mcui_d.ado^ and ^mcui_d.hlp^ into a directory that Stata
+searches for ado-files. The help file must have the same base name as the
+ado-file.
+
+Author
+------
+
+Dr. Ahmad Khosravi
+Department of Epidemiology
+Shahroud University of Medical Sciences
+Email: epidemiologyshmu@gmail.com
