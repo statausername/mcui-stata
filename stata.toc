@@ -1,0 +1,7 @@
+v 3
+d mcui_d: Monte Carlo Uncertainty Intervals for Population-Based Event Measures
+d Stata command for point estimates and Monte Carlo percentile uncertainty intervals.
+d Author: Dr. Ahmad Khosravi
+d Department of Epidemiology, Shahroud University of Medical Sciences
+d License: MIT
+p mcui_d Monte Carlo Uncertainty Intervals for Population-Based Event Measures
